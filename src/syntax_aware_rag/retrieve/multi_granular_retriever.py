@@ -231,8 +231,10 @@ class MultiGranularityRetriever:
                 "metadata": result.metadata,
             }
 
-            if include_parent and result.metadata.get("parent_id"):
-                parent = self.index.get_node(result.doc_id, result.metadata["parent_id"])
+            # parent_id is a node attribute; it is not part of the node's metadata dict.
+            node = self.index.get_node(result.doc_id, result.node_id) if include_parent else None
+            if node is not None and node.parent_id:
+                parent = self.index.get_node(result.doc_id, node.parent_id)
                 if parent:
                     data["parent_text"] = parent.text
                     data["parent_level"] = parent.level.value
