@@ -144,11 +144,8 @@ class HierarchicalEmbedder:
         )
         tree.add_node(root_node)
 
-        # Group chunks by level
-        sections = []
-        paragraphs = []
-        sentences = []
-
+        # Create one node per chunk, then link each to its parent.
+        nodes: list[DocumentNode] = []
         for chunk in chunks:
             level = self._chunk_type_to_level(chunk.chunk_type)
             node_id = chunk.chunk_id or self._create_node_id(chunk.text, chunk.start)
@@ -160,20 +157,52 @@ class HierarchicalEmbedder:
                 metadata=chunk.metadata,
                 start=chunk.start,
                 end=chunk.end,
-                parent_id=root_id
             )
-
             tree.add_node(node)
-            root_node.add_child(node_id)
+            nodes.append(node)
 
-            if level == NodeLevel.SECTION:
-                sections.append(node)
-            elif level == NodeLevel.PARAGRAPH:
-                paragraphs.append(node)
-            elif level == NodeLevel.SENTENCE:
-                sentences.append(node)
+        for chunk, node in zip(chunks, nodes, strict=True):
+            parent = self._find_parent(chunk.parent_id, node, nodes, tree) or root_node
+            node.parent_id = parent.node_id
+            parent.add_child(node.node_id)
 
         return tree
+
+    @staticmethod
+    def _level_rank(level: NodeLevel) -> int:
+        """Depth of a level in the hierarchy (document is 0)."""
+        return list(NodeLevel).index(level)
+
+    def _find_parent(
+        self,
+        explicit_parent_id: str | None,
+        node: DocumentNode,
+        nodes: list[DocumentNode],
+        tree: DocumentTree,
+    ) -> DocumentNode | None:
+        """Pick the parent of ``node``: an explicit valid parent, else the smallest
+        enclosing node of a strictly higher level, else None (the document root)."""
+        rank = self._level_rank(node.level)
+
+        if explicit_parent_id:
+            explicit = tree.get_node(explicit_parent_id)
+            if explicit is not None and self._level_rank(explicit.level) < rank:
+                return explicit
+
+        enclosing = [
+            candidate
+            for candidate in nodes
+            if self._level_rank(candidate.level) < rank
+            and candidate.start <= node.start
+            and candidate.end >= node.end
+        ]
+        if not enclosing:
+            return None
+        # Closest ancestor: the deepest level, then the tightest span.
+        return max(
+            enclosing,
+            key=lambda c: (self._level_rank(c.level), -(c.end - c.start)),
+        )
 
     def embed_tree(self, tree: DocumentTree) -> DocumentTree:
         """Add embeddings to all nodes in the tree.
