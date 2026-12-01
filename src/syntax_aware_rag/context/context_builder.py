@@ -134,9 +134,10 @@ class ContextBuilder:
 
             # Check similarity with previous (naive: compare first 100 chars)
             if prev_text:
+                compared = max(min(len(text), len(prev_text), 100), 1)
                 overlap = sum(
                     a == b for a, b in zip(text[:100], prev_text[:100], strict=False)
-                ) / 100
+                ) / compared
 
                 if overlap > (1 - self.config.diversity_penalty):
                     continue  # Skip similar passage
