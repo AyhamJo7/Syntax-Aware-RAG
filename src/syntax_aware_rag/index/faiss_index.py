@@ -182,9 +182,10 @@ class FAISSIndex:
         if self.metric == "cosine":
             query = self._normalize_vectors(query)
 
-        # Search - get more results if filtering
-        search_k = top_k * 5 if level_filter else top_k
-        scores, indices = self.index.search(query, min(search_k, self.index.ntotal))
+        # A level filter is applied after the search, so rank every node: a fixed
+        # over-fetch can miss a level whose nodes all rank below the cut-off.
+        search_k = self.index.ntotal if level_filter else min(top_k, self.index.ntotal)
+        scores, indices = self.index.search(query, search_k)
 
         # Collect results
         results = []
